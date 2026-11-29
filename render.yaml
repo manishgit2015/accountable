@@ -9,7 +9,7 @@ services:
     plan: free
     buildCommand: pip install uv && npm ci && uv sync --frozen && npm run build
     startCommand: uv run --no-sync --directory backend python -m app.main
-    healthCheckPath: /
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: "24"
@@ -20,6 +20,6 @@ services:
       - key: SUPABASE_PUBLISHABLE_KEY
         sync: false
       - key: ACCOUNTABLE_PUBLIC_URL
-        value: https://accountable.onrender.com
+        value: https://accountable-avhz.onrender.com
       - key: TZ
         value: Singapore

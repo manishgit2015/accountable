@@ -149,10 +149,11 @@ class Settings:
 
     @property
     def allowed_hosts(self) -> frozenset[str]:
-        """Host header values accepted by the API (SEC-2), and on Render the service's own address."""
+        """Host header values accepted by the API (SEC-2), and on Render the service's own address. Render's
+        internal health check asks for that address on the service's own port (PORT), so that's accepted too."""
         hosts = {f"{name}:{port}" for name in LOCAL_HOSTNAMES for port in self.allowed_ports}
         if self.public_host:
-            hosts |= {self.public_host, f"{self.public_host}:443"}
+            hosts |= {self.public_host, f"{self.public_host}:443", f"{self.public_host}:{self.api_port}"}
         return frozenset(hosts)
 
     @property

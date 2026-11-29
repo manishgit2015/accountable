@@ -2,8 +2,8 @@
 // change's reviews). Node built-ins only.
 //
 //   node scripts/check-conventions.mjs change-folder [branch]
-//     The current branch has its change folder, docs/changes/<branch>/intent.md (AGENTS.md). Passes on main and
-//     on a detached HEAD. The optional branch argument stands in for the current one, to test the check.
+//     The current branch has its change folder, docs/changes/<branch>/intent.md (AGENTS.md). Passes on the main
+//     branches (MAIN_BRANCHES) and on a detached HEAD. The optional branch argument stands in for the current one, to test the check.
 //   node scripts/check-conventions.mjs no-skipped-tests [path ...]
 //     No test is skipped, focused or left as a to-do: a skipped test passes while checking nothing. Scans
 //     frontend/src, e2e and backend/tests, or the paths given.
@@ -16,9 +16,13 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const [command, ...args] = process.argv.slice(2);
 
+// The branches changes merge into: they hold every change, so they need no change folder of their own.
+// build-mvp is the engineer's main branch for this app; main is kept for the course's history.
+const MAIN_BRANCHES = new Set(["main", "build-mvp"]);
+
 function changeFolder(branchArg) {
   const branch = branchArg ?? execFileSync("git", ["branch", "--show-current"], { cwd: root, encoding: "utf8" }).trim();
-  if (branch === "" || branch === "main") {
+  if (branch === "" || MAIN_BRANCHES.has(branch)) {
     console.log(`On ${branch || "a detached HEAD"}: no change folder needed.`);
     return true;
   }

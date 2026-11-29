@@ -17,6 +17,7 @@ Read `docs/spec.md` first: a short summary of the whole product and the index of
 
 ## Working on a change
 
+- `build-mvp` is the main branch for this app: every change branches from it and merges into it, and it needs no change folder of its own. `main` is kept only for the course's history.
 - Find the current change from the branch name (`git branch --show-current`) and read only its folder, `docs/changes/<branch name>/`. Don't read other changes' folders: they're history, and the spec already includes what they changed.
 - A new change starts by creating its folder with an `intent.md`, then a `plan.md`.
 - Keep the spec files the change affects up to date in the same change, on its branch: every area file in `docs/specs/` whose behavior, contracts, data, decisions or tests change, and `docs/spec.md` when its summary, index or ID table changes. By the time the change merges, they describe the product with the change in it.

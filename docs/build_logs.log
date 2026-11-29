@@ -2373,3 +2373,20 @@ Verification: the rules can't be probed mechanically; their evidence is the recu
   cycle checks issues 10, 11 and 14 again.
   npm run check (foreground) after the change: passed, all 16 checks (538 backend, 283 frontend, 67 e2e).
 Harness note: the Stop hook's check:quick failed once on the unit tests (not reproduced on a rerun); the likely cause, test_dashboard.py's data fixture, took 0.84 s to set up under coverage, near NFR-15's 1 s, because walking the shared clock through the year made each request a new day for the users row's last_seen_at, and so one more commit - caught by the Stop hook - the fixture gives the users row its own clock at today (test_attribution.py still checks the daily update); setup now under 0.4 s with coverage, and check:quick passes (16 checks).
+
+2026-11-29 Render deploy: health check timed out (build-mvp)
+Cause: Render's internal health check sends Host: accountable-avhz.onrender.com:10000 (the service's PORT).
+  SEC-2 accepted only the public host alone and on :443, so every check got 403 and the deploy timed out.
+  render.yaml also set ACCOUNTABLE_PUBLIC_URL to https://accountable.onrender.com, not this service's address.
+Fix: config.allowed_hosts also accepts <public host>:<PORT>; SEC-2 updated in docs/specs/security.md.
+  render.yaml: ACCOUNTABLE_PUBLIC_URL https://accountable-avhz.onrender.com, healthCheckPath back to /api/health.
+Tests: test_serving.py test_SEC2_VS15_renders_health_check_on_the_services_own_port_is_accepted (new), and
+  the existing SEC-2 test now also refuses evil.example:443 and the public host on another port.
+Probe: removed the :PORT entry from allowed_hosts; the new test failed with 403 == 200 (1 failed, 538 passed);
+  restored, 539 passed.
+
+2026-11-29 build-mvp is the main branch (engineer's decision)
+Change: scripts/check-conventions.mjs treats main and build-mvp as main branches (MAIN_BRANCHES), which need no
+  change folder; AGENTS.md says build-mvp is the main branch; docs/REVIEW.md and .claude/agents/reviewer.md
+  compare against build-mvp. Every local branch (main, mvp-multiuser, week1day2-end) has 0 commits not in build-mvp.
+Check: change-folder build-mvp exit 0, main exit 0, mvp-multiuser exit 0 (has its folder), nope exit 1 (still refused).

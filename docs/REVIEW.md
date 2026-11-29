@@ -4,7 +4,7 @@
 |---|---|
 | Version | 1.1 (26 Nov 2026: the spec split into `docs/spec.md` and area files in `docs/specs/`). 1.0 (22 Nov 2026). |
 | Owner | The engineer (the project owner) |
-| Applies to | Every change to Accountable, whether written by a coding agent or by hand, before it merges into `main` |
+| Applies to | Every change to Accountable, whether written by a coding agent or by hand, before it merges into `build-mvp`, the main branch for this app |
 | Status | Approved by the engineer, 22 Nov 2026 |
 
 ## 1. Purpose and principles
@@ -30,7 +30,7 @@ Read these before reviewing:
 | `AGENTS.md` | The repository's rules and checks |
 | `docs/build_logs.log` and `docs/evidence/` | What was run, and its results |
 | `docs/mockups/1-spec-reference/` | The visual reference, for UI changes |
-| The diff | `git diff main...HEAD` on the branch under review, including the changed and related tests |
+| The diff | `git diff build-mvp...HEAD` on the branch under review, including the changed and related tests |
 
 - Say which of these are missing, out of date or unapproved.
 - Never assume a check passed because its evidence is missing.
@@ -184,7 +184,7 @@ Metrics, tracing, alerts and feature flags aren't applicable (ADR-014).
 
 ## 12. Workflow
 
-1. Find the branch, its base (`main`) and the changed files.
+1. Find the branch, its base (`build-mvp`) and the changed files.
 2. Read the inputs in section 2.
 3. Read the whole diff and the code paths it touches.
 4. Do every pass that applies (sections 3 to 10).

@@ -191,8 +191,19 @@ def render_client(settings: Settings, engine) -> Iterator[TestClient]:  # type: 
 def test_SEC2_VS15_the_public_host_is_accepted_and_others_still_refused(render_client: TestClient) -> None:
     assert render_client.get("/api/health").status_code == 200
     assert render_client.get("/api/health", headers={"Host": "accountable.onrender.com:443"}).status_code == 200
-    refused = render_client.get("/api/health", headers={"Host": "evil.example"})
-    assert refused.status_code == 403
+    for host in ("evil.example", "evil.example:443", "accountable.onrender.com:9999"):
+        refused = render_client.get("/api/health", headers={"Host": host})
+        assert refused.status_code == 403, host
+
+
+def test_SEC2_VS15_renders_health_check_on_the_services_own_port_is_accepted(settings: Settings) -> None:
+    """Render's internal health check sends Host: <service address>:<PORT>, such as :10000 (DEP-4)."""
+    hosted = replace(settings, public_url=PUBLIC, api_port=10000)
+    application: FastAPI = main.create_app(hosted)
+    with TestClient(application, base_url=PUBLIC) as client:
+        assert client.get("/api/health", headers={"Host": "accountable.onrender.com:10000"}).status_code == 200
+        assert client.get("/api/health", headers={"Host": "evil.example:10000"}).status_code == 403
+    application.state.engine.dispose()
 
 
 def test_SEC3_VS15_changes_from_the_public_address_are_accepted_and_from_others_refused(
