@@ -9,7 +9,7 @@ services:
     plan: free
     buildCommand: pip install uv && npm ci && uv sync --frozen && npm run build
     startCommand: uv run --no-sync --directory backend python -m app.main
-    healthCheckPath: /api/health
+    healthCheckPath: /
     envVars:
       - key: NODE_VERSION
         value: "24"
