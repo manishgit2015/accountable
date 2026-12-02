@@ -14,7 +14,7 @@ import re
 from datetime import date, datetime
 from typing import Annotated, Any, ClassVar, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 from app.rules import ACTIVITY_TYPES, CONTACT_STATUSES, MAX_VALUE, STAGES
 
@@ -628,3 +628,100 @@ class Health(BaseModel):
     database: Literal["ok", "error"]
     schema_version: str | None
     app_version: str
+
+
+# Copilot (section 5.7, R132, R140) ----------------------------------------------------------------
+
+COPILOT_QUESTION_MAX = 2000
+COPILOT_ANSWER_MAX = 8000
+COPILOT_MESSAGES_MAX = 40
+
+
+def _question(value: Any) -> str:
+    text = value.strip() if isinstance(value, str) else ""
+    if not text:
+        raise ValueError("Ask a question.")
+    if len(text) > COPILOT_QUESTION_MAX:
+        raise ValueError(f"Keep the question to {COPILOT_QUESTION_MAX:,} characters or fewer.")
+    return text
+
+
+def _answer(value: Any) -> str:
+    if not isinstance(value, str) or len(value) > COPILOT_ANSWER_MAX:
+        raise ValueError(f"An answer is text of {COPILOT_ANSWER_MAX:,} characters or fewer.")
+    return value
+
+
+class CopilotUserMessage(Request):
+    role: Literal["user"]
+    content: Annotated[str, BeforeValidator(_question)]
+
+
+class CopilotAssistantMessage(Request):
+    role: Literal["assistant"]
+    content: Annotated[str, BeforeValidator(_answer)]
+
+
+class CopilotChangeResult(Request):
+    """What happened to the last change card (R143)."""
+
+    role: Literal["change_result"]
+    status: Literal["done", "cancelled", "failed"]
+    summary: Annotated[str, BeforeValidator(_required_text("Give the card's summary.", 500, "summary"))]
+    error_code: Annotated[str | None, BeforeValidator(_optional_text(64, "error code"))] = None
+
+
+CopilotMessage = Annotated[
+    CopilotUserMessage | CopilotAssistantMessage | CopilotChangeResult, Field(discriminator="role")
+]
+
+
+class CopilotConversation(Request):
+    """POST /api/copilot/messages: the whole conversation, oldest first (ADR-031)."""
+
+    messages: list[CopilotMessage]
+
+    @model_validator(mode="after")
+    def _limits(self) -> CopilotConversation:
+        if not 1 <= len(self.messages) <= COPILOT_MESSAGES_MAX:
+            raise FieldProblem("messages", f"Send 1 to {COPILOT_MESSAGES_MAX} messages.")
+        if self.messages[-1].role == "assistant":
+            raise FieldProblem("messages", "The last message must be a question or a change result.")
+        return self
+
+
+class CopilotStatus(BaseModel):
+    ready: bool
+
+
+class RecordLink(BaseModel):
+    kind: Literal["organization", "contact", "deal", "activity"]
+    id: int
+    name: str
+
+
+class ChangeField(BaseModel):
+    label: str
+    before: str | None
+    after: str | None
+
+
+class ChangeRequest(BaseModel):
+    method: Literal["POST", "PATCH", "DELETE"]
+    path: str
+    body: dict[str, Any] | None
+
+
+class ProposedChange(BaseModel):
+    kind: Literal["create", "update", "move", "delete"]
+    summary: str
+    record: RecordLink | None
+    fields: list[ChangeField]
+    delete_impact: dict[str, int] | None
+    request: ChangeRequest
+
+
+class CopilotReply(BaseModel):
+    reply: str
+    links: list[RecordLink]
+    proposed_change: ProposedChange | None

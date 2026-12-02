@@ -21,6 +21,10 @@ Part of the Accountable spec: [`docs/spec.md`](../spec.md) has the summary and t
 | WF-13 | See who added a deal | Open a deal's page | "Added by" names the person who added it, and "Last changed by" the one who last changed it (AC11) |
 | WF-14 | Change the theme | User menu → Theme → System | The mode follows the device, and stays so after a reload (AC13) |
 | WF-15 | Sign out | User menu → Sign out | The sign-in screen. Opening any address shows it too (AC10). |
+| WF-17 | Ask the copilot | Any page → Copilot → type "What's expected from the open pipeline?" → Enter | The answer gives the same expected revenue as the dashboard, in US dollars, and the page is still usable beside the panel (AC16) |
+| WF-18 | Lose a deal through the copilot | Copilot → "Mark the Acme fleet deal as Lost" → the change card shows the stage, probability and close date now and after → Confirm | The deal is Lost with today's close date, the card says "Done." with a link, and the pipeline and dashboard show it as after a drag to Lost (AC16, R16) |
+| WF-19 | Delete through the copilot | Copilot → "Delete the organization Acme Ltd" → the card gives R30's message with the counts → Delete | Acme Ltd is gone, and its contacts and deals show "None", as in WF-8 (AC16) |
+| WF-20 | Cancel a change | Copilot → ask for a change → the card → Cancel | "Cancelled. Nothing was changed.", and nothing did (AC16) |
 | WF-16 | Deploy | Push to the branch Render deploys → Render builds the app and starts it → migrations run → open the onrender.com address | The new version answers, with the team's data (AC14, DEP-8) |
 
 ### 4.5 Edge cases
@@ -51,4 +55,14 @@ Part of the Accountable spec: [`docs/spec.md`](../spec.md) has the summary and t
 | A person is removed in Supabase while signed in | Their next request that renews the session fails, and they see the sign-in screen (R108). Their records stay (R114). |
 | One character is typed in the top-bar search | Nothing is searched, and the list says "Type at least 2 characters" (R121) |
 | The search text contains `%` or `_` | Matched as plain characters (R125) |
+| The copilot is asked something the data doesn't hold ("What did Acme's CEO say on the phone?", "What's Acme's revenue this year?") | It says it can't find that in Accountable's data, and gives no figure (R135) |
+| The copilot is asked about a record that doesn't exist | It says it can't find that record, and offers no change card for it (R135) |
+| Two records match a name the copilot was given ("the Acme deal", with two Acme deals) | It names both and asks which, rather than picking one or showing a card (R135) |
+| A change card is open and the person asks something else | The card becomes "Cancelled. Nothing was changed." and the new question is answered (R140) |
+| A change card is confirmed after the record was changed in another tab or by someone else | The last write wins (ADR-003). If the record was deleted, the card shows R56's message (R144). |
+| The confirmed change is refused by the API (for example a contact from another organization, R23) | The card shows the API's message, nothing changes, and the copilot is told it failed (R143) |
+| Confirm is double-clicked | The button is disabled while it sends, so the change is sent once (REL-5) |
+| The session ends while the copilot is answering | The answer gets 401 and the sign-in screen shows (R108). The conversation is cleared (R132). |
+| `OPENROUTER_API_KEY` isn't set | R145. Everything else works. |
+| OpenRouter is down, rate limited or slow | R146, after at most 55 seconds (REL-15) |
 | Supabase can't be reached | Signing in shows R103's message. Signed in, API requests that need the database answer 503 and the UI says so (REL-13). |

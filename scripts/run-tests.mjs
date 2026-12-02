@@ -79,7 +79,15 @@ function testAuthKeys() {
   return JSON.stringify({ keys: [{ ...jwk, kid, alg: "ES256", use: "sig" }] });
 }
 
-const { DATABASE_URL: _url, SUPABASE_URL: _supabase, SUPABASE_PUBLISHABLE_KEY: _key, ...inherited } = process.env;
+// The tests never reach Supabase or OpenRouter (section 13.2): their settings are dropped from the environment.
+const {
+  DATABASE_URL: _url,
+  SUPABASE_URL: _supabase,
+  SUPABASE_PUBLISHABLE_KEY: _key,
+  OPENROUTER_API_KEY: _openrouter,
+  ACCOUNTABLE_COPILOT_MODEL: _model,
+  ...inherited
+} = process.env;
 const env = {
   ...inherited,
   // Test mode (SEC-17, ADR-025): an ES256 key pair made for this run, as a JWK set. The backend signs test
@@ -101,7 +109,8 @@ const browserSuites = new Set(["e2e", "perfdata", "perf", "visual"]);
 
 const node = process.execPath;
 const commands = {
-  backend: ["uv", ["run", "pytest", ...backendCoverage, ...extra], root],
+  // `python -m pytest`, not the pytest.exe launcher, which Windows Application Control can block (AGENTS.md).
+  backend: ["uv", ["run", "python", "-m", "pytest", ...backendCoverage, ...extra], root],
   // Spec 13.2: rules.py and services/ at least 90% of lines, from the data the backend run just wrote.
   "backend-core-coverage": [node, [join(root, "scripts", "core-coverage.mjs")], root],
   frontend: [

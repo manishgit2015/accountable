@@ -1,5 +1,5 @@
 // Every end-to-end test imports `test` and `expect` from here, not from @playwright/test (V-E00).
-// - The test database is reset before each test.
+// - The test database is reset before each test, and the copilot's stand-in model has no script.
 // - The test fails on any browser console error or uncaught page error (R7).
 // - The test fails on any request that leaves 127.0.0.1 or localhost (R2, NFR-4).
 // - The browser's clock is fixed, so "today" is the same in every run (spec 13.2).
@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
 
+import { setScript } from "./copilot";
 import { PRIYA, signInBrowser, testToken } from "./signIn";
 
 /**
@@ -83,9 +84,11 @@ export const test = base.extend<{ guards: Guards; signedInAs: string | null; tok
     await context.dispose();
   },
   guards: [
-    async ({ page, token }, use) => {
+    async ({ page, token, request, baseURL }, use) => {
       const allowed: RegExp[] = [];
       resetDatabase();
+      // The copilot's stand-in starts every test with no script (section 13.2).
+      await setScript(request, baseURL ?? "", []);
       await page.clock.setFixedTime(FIXED_NOW);
       if (token) await signInBrowser(page.context(), token, FIXED_NOW);
 

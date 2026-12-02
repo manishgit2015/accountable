@@ -19,6 +19,8 @@ Part of the Accountable spec: [`docs/spec.md`](../spec.md) has the summary and t
 | A-9 | Everyone on the team works in one time zone, the one set in `TZ` on Render | "Today", late deals, follow-up groups and month figures are a day out for someone elsewhere |
 | A-10 | The team is small, up to 10 people signed in at once (NFR-14) | The pool size, last write wins and Render's free plan would need revisiting |
 | A-11 | Supabase encrypts the hosted data at rest, and Render and Supabase keep it to the regions chosen for them | SEC-10 and A-2 would need another answer |
+| A-12 | The team accepts that the records the copilot looks up are sent to OpenRouter and to whichever free model's provider it picks, some of which may log prompts or use them for training. Accepted by the product owner, 2 Dec 2026 (`docs/changes/mvp-copilot/intent.md`). | The copilot would need a paid model with a no-training, no-logging policy (OpenRouter's data policy settings on the key), or a model the team runs itself, and A-2 would need another answer |
+| A-13 | `openrouter/free` routes only to models that support tool calls when the request uses them, and those models are good enough to choose the right API calls | The copilot fails or answers badly on some questions, and `ACCOUNTABLE_COPILOT_MODEL` would need a named model (V-M09) |
 
 ### 16.2 Risks
 
@@ -36,6 +38,12 @@ Each change's delivery risks are in its plan. These are the product's architectu
 | The test sign-in key could be trusted outside the tests | SEC-17: only the test runs set it, start-up refuses it with `DATABASE_URL`, and V-B15 and V-S15 check both |
 | Postgres and SQLite can answer differently (case, accents, `LIKE`), and the automated tests run only on SQLite | R125 and ENG-4, with V-M08 by hand on Postgres before release. A local Postgres in the test runs would catch it automatically. |
 | Requiring an organization for every contact, including leads, adds a step for individual buyers | Accepted by the product owner |
+| A model can still state a wrong figure or a record that doesn't exist, whatever its instructions say, and the tests can only check the plumbing around it with a stand-in (section 13.2) | R134 and R135 as instructions, the figures in change cards read from the API rather than from the model (section 5.7), V-M09 by hand with real models, and the runbook's row for a wrong figure. Nothing the copilot says changes data without a confirm. |
+| The copilot sends the team's records to OpenRouter and free-model providers, which may keep them or train on them | Accepted by the product owner, 2 Dec 2026 (A-12). A paid model with a no-training policy, set in `ACCOUNTABLE_COPILOT_MODEL`, would reduce it. |
+| The free models are rate limited and sometimes slow or unavailable | R146 and REL-15. A paid model, or a named free one, would make it steadier. |
+| Text in a record could steer the copilot (prompt injection) | SEC-21: at most it proposes a change, which the person sees and must confirm, and the backend can only read |
+| A person could confirm a change card without reading it | Each card holds one change, says what changes from what to what, and a delete uses the destructive button and R30's counts (R140–R142). Deleting is still permanent (R36). |
+| A big list may not fit what a free model can take in one request | R138: lists are narrowed to what the question needs, and the copilot says when it can't answer in one go |
 | There are no baselines for the business outcomes | SC2–SC4 are judged against their targets, not against an improvement on before |
 | "Visually stunning" and "a pleasure to use" are judgement calls | The product owner reviews the look (V-M04, SC5), against the mockups |
 
@@ -73,6 +81,10 @@ Architecture decisions (ADR) and engineering decisions (E) that shape the produc
 | ADR-027 | Every start that isn't a test uses Postgres on Supabase from `DATABASE_URL`, with no fallback to the SQLite file. Test mode (`ACCOUNTABLE_TEST_AUTH_KEYS`) uses only a temporary SQLite file: it never reads `.env` and refuses `DATABASE_URL`, and the test runner, Playwright's config and pytest refuse it as well | The engineer's decision, 27 Nov 2026 (`docs/changes/mvp-multiuser/intent.md`). Real use always works on the team's data, and no test path can reach it, with several locks rather than one. The alternative, falling back to the local file, would let someone work on data the team can't see |
 | ADR-028 | TLS to Postgres encrypts the connection but doesn't check the server's certificate, like libpq's `sslmode=require`, so no CA file is needed. The database password in `DATABASE_URL` is what protects the data | The engineer's decision, 27 Nov 2026, replacing an earlier choice to verify against Supabase's CA. The traffic and the password are encrypted, but a man in the middle wouldn't be detected (section 16.2). The alternative, verifying against Supabase's CA certificate, would detect one but needs the CA file in the repository |
 | ADR-026 | On Render, the app's local time is the team's time zone, set with `TZ` | Keeps ADR-013 for a team in one time zone (A-9) without a migration of stored times |
+| ADR-029 | The copilot reads data by calling the app's own `GET /api` routes in-process, through httpx's ASGI transport, with the person's own token, from a backend module (`app/copilot/`) that imports nothing from the data layer or the services | Set by the change's intent ("only through Accountable's own API"). In-process, the calls pass the same sign-in, validation and logging as the screens' without a network hop or a second address to allow. The alternatives: calling the services directly is faster but bypasses the API; calling the public address over the network adds latency and depends on Render's address. httpx becomes a runtime dependency (it was a test one), justified by this (ENG-5). |
+| ADR-030 | A change the copilot proposes is sent by the browser, after the person confirms, as the same API request a screen would send; the copilot's backend never sends a change | Makes "nothing changes until they confirm" hold by construction, keeps the person's own token and the Origin check (SEC-3) on every change, and keeps who changed it right (R110). The alternative, the backend holding a pending change and running it on a confirm call, needs server-side state and a second path for writes. |
+| ADR-031 | The conversation is kept in the browser for the visit and sent whole with each question; nothing about it is stored on the server | No table, migration or retention rule for conversations, and nothing to leak from the database. The alternative, saved conversations, would let them follow a person across browsers but needs a table and a privacy decision (A-2). |
+| ADR-032 | The copilot calls OpenRouter's chat completions API directly with httpx and its tool calls, with the model from `ACCOUNTABLE_COPILOT_MODEL` (default `openrouter/free`) | Set by the change's intent (OpenRouter, the key in `.env`, the model a setting with that default). No agent framework or provider SDK is added; the alternative, the OpenAI SDK pointed at OpenRouter, is a larger dependency for one endpoint. |
 | E-1 | The `PRAGMA` statements in `db.py` are the only text SQL: the connection settings, and on SQLite the foreign key switch and check around migrations (DEP-4) | SQLite's settings in section 6.3 can only be set that way. Postgres's settings go in its connection options, not text SQL. A test checks it's the only text SQL (V-B02). |
 | E-2 | Uvicorn runs without reload by default, and `ACCOUNTABLE_RELOAD=1` turns reload on for development | One command, `npm run dev`, serves both users and developers |
 | E-3 | NFR-1 is measured as in-app navigation after the first load; the cold first load is recorded without a threshold | Under ADR-010 the first load compiles modules on demand |
@@ -106,6 +118,8 @@ Architecture decisions (ADR) and engineering decisions (E) that shape the produc
 - Which privacy rules apply once a real business uses it, and what they require (A-2, SEC-12).
 - Whether SC2–SC4 are the right measures, and who checks them over the two weeks.
 - Which real business will use it, and whether its needs differ.
+- Whether copilot answers should show where each figure came from (a link to the page or record), so a person can check it.
+- Whether changes made through the copilot should be marked as such in the record of who changed it.
 
 ## 17. Changing this spec
 
@@ -131,5 +145,5 @@ Places where the product today falls short of this spec. Each is tracked in `doc
 | | |
 |---|---|
 | **Owner** | The product owner (the project owner) |
-| **Describes** | Accountable `v0.1.0` with the change `mvp-multiuser`, to be released as `v0.2.0` |
-| **Last changed by** | The change `mvp-multiuser` (`docs/changes/mvp-multiuser/`). Before it: the change `mvp-darkmode` (`docs/changes/mvp-darkmode/`), the change `mvp` (`docs/changes/mvp/`), and the docs reorganization that made this spec the description of the whole product. |
+| **Describes** | Accountable `v0.1.0` with the changes `mvp-multiuser` (to be released as `v0.2.0`) and `mvp-copilot` |
+| **Last changed by** | The change `mvp-copilot` (`docs/changes/mvp-copilot/`). Before it: the change `mvp-multiuser` (`docs/changes/mvp-multiuser/`), the change `mvp-darkmode` (`docs/changes/mvp-darkmode/`), the change `mvp` (`docs/changes/mvp/`), and the docs reorganization that made this spec the description of the whole product. |

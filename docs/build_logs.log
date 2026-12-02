@@ -2390,3 +2390,186 @@ Change: scripts/check-conventions.mjs treats main and build-mvp as main branches
   change folder; AGENTS.md says build-mvp is the main branch; docs/REVIEW.md and .claude/agents/reviewer.md
   compare against build-mvp. Every local branch (main, mvp-multiuser, week1day2-end) has 0 commits not in build-mvp.
 Check: change-folder build-mvp exit 0, main exit 0, mvp-multiuser exit 0 (has its folder), nope exit 1 (still refused).
+
+2026-12-02 mvp-copilot Phase 1: settings, the model and the status (docs/changes/mvp-copilot/plan.md)
+Before phase 1 (plan, Risks, check:quick under the Stop hook): npm run check:quick run in the foreground passed,
+  all 16 checks (unit tests 69.7 s). The cause logged before (test_dashboard.py's fixture near NFR-15's 1 s) was
+  already fixed; no failure reproduced, so nothing further to change.
+1. httpx moved from the dev group to the runtime dependencies (uv remove --dev httpx; uv add httpx>=0.28).
+  npm run audit: npm audit reports a critical advisory in cross-spawn (GHSA-ghv9-86vm-4v8m), already in the
+  lockfile before this change and not from httpx, which stopped the script before pip-audit; pip-audit run
+  separately: "No known vulnerabilities found". Left for the engineer (npm audit fix changes the lockfile).
+2. config.py: openrouter_api_key (OPENROUTER_API_KEY, repr=False) and copilot_model (ACCOUNTABLE_COPILOT_MODEL,
+  default openrouter/free), both ignored in test mode. scripts/run-tests.mjs drops both from the test
+  environment. main.py logs "copilot ready with model X" / "copilot not set up: OPENROUTER_API_KEY is missing".
+3. app/copilot/model.py: ChatModel, OpenRouterModel (httpx, key only in Authorization, one attempt, timeout from
+  what's left of 60 s, every failure one CopilotFailed with no chained httpx error) and StandInModel (script of
+  say/call/fail steps, {{path|money}} placeholders filled from the last tool result).
+4. GET /api/copilot/status ({ready}), and 503 copilot_not_set_up / 502 copilot_failed in errors.py.
+Tests: test_copilot_config.py (V-B23, 39 tests), test_errors.py (2 new), test_auth.py and test_serving.py
+  (the script endpoint 404 outside test mode, V-B15). npm test -- backend: 581 passed.
+Probe V-B23 (model): DEFAULT_COPILOT_MODEL = "openrouter/auto"; failed with 'openrouter/auto' ==
+  'openrouter/free' in the default-model and request tests; restored, 39 passed.
+Probe V-B23 (key): OpenRouterModel logged its request headers at DEBUG; the log test failed with the key
+  "contained here: 'Bearer sk-or-v1-…'"; restored, 39 passed.
+Probe V-B14: a model failure answered 500 internal; test_spec52_R146 failed on the status; restored, passed.
+
+2026-12-02 mvp-copilot Phase 2: answering from the API
+1. test_copilot_boundary.py (V-B22) first: a fresh interpreter imports every app/copilot module and lists
+  sys.modules; none of app.db, app.services, sqlalchemy, pg8000, sqlite3, app.errors, app.auth (the last two
+  import app.db). Plus each module's own import lines, read with ast, after checking the file isn't empty.
+2. app/copilot/api.py: ApiReader, GETs in-process through httpx.ASGITransport with the person's token and the
+  request's own Host; refuses any method but GET and any path outside READ_PATHS before sending; 8 calls at most;
+  an inner 401 becomes the question's 401 (R108).
+3. app/copilot/tools.py: list_organizations, list_contacts, list_deals, list_activities, list_follow_ups,
+  get_record, get_timeline, search, get_dashboard; lists narrowed to LIST_FIELDS and 50 records with the total.
+4. app/copilot/conversation.py and POST /api/copilot/messages: the loop (8 API calls, 10 model turns, then R138's
+  message), schemas.CopilotConversation (1-40 messages, a question 1-2,000 after trimming, an answer up to 8,000,
+  the last not an assistant message), the SEC-22 line "copilot id= api_calls= model_ms= change_proposed= outcome=".
+5. app/copilot/instructions.py: R134, R135 ("I can't find that in Accountable's data."), ambiguous names, R138,
+  one change per reply, SEC-21, no keys or settings, the Writing rules, today from the app's clock.
+6. POST /api/test/copilot-script (test mode only, 204).
+Tests: test_copilot_reads.py (V-B20, 14 tests), test_logging.py (SEC-22), test_copilot_config.py (script
+  endpoint). The REL-16 risk: a test makes 8 inner calls in one question and finishes under 1 s.
+Probe V-B22: tools.py imported app.services.records; both tests failed (sys.modules held app.db and 110 more;
+  tools.py named app.services.records); restored, 2 passed.
+Probe V-B20 (method): ApiReader checked only the path, not GET; the refusal test failed (DID NOT RAISE on POST
+  /api/organizations); restored, passed.
+Probe V-B20 (database): get_dashboard read the database through app.services.dashboard instead of the API; the
+  ninth-call test failed ("Never said." != R138's message: the reads weren't counted) and the session-end test
+  failed (200 == 401: no token was checked); restored, 16 passed.
+Probe SEC-22: the copilot line also logged the question; the logging test failed on "Please delete the
+  Quixotic organization" being in the log; restored, passed.
+
+2026-12-02 mvp-copilot Phase 3: proposing changes
+1. app/copilot/changes.py: propose_create, propose_update, propose_move and propose_delete. The record, its
+  before values, link names and the delete impact are read through ApiReader (and count towards the 8 calls);
+  values are written as the screens write them (formats.py); a stage change shows R15's probability and R16's
+  close date; a move goes to the top of the target column (after_id = its first card). is_allowed_request
+  checks the request against the changing endpoints of 5.3 and 5.4 before it's returned.
+2. The change tools in the loop: one proposed change per reply (a second gets an error result), a proposal is
+  dropped when the question runs past 8 calls; change_result messages are told to the model in plain words.
+3. V-S17's backend cases in test_security.py: no token, a planted instruction in a deal's note, a changing
+  call asked for as a read, and a question asking for the key (nothing of the token, key or settings is sent).
+Tests: test_copilot_changes.py (V-B21, 27 tests), test_security.py (4 new). Copilot modules' coverage 95-99%.
+Probe V-B21 (from the model): propose() took the record's name from the model's "name" argument; the V-B21 test
+  failed ('Change Fake Corp.' == 'Change Acme fleet.'); restored, 27 passed.
+Probe V-B21 (sending): the loop sent the proposed request itself through the ASGI transport; 5 tests failed
+  on the database snapshot (the change was made before any confirm); restored, 27 passed.
+Probe V-S17: the same sending break; the planted-instruction test failed ({'organizations': 0} != 1);
+  restored, 54 passed.
+npm run check:quick (foreground): 15 of 16 passed; ruff check failed on one line of 121 characters in
+  test_copilot_reads.py's docstring, fixed, ruff check passes.
+Harness note: a test docstring went over the 120-character line limit (ruff format doesn't wrap docstrings) - caught by check:quick's ruff check - shortened.
+
+2026-12-02 mvp-copilot Phases 4 and 5: the panel and change cards, in the browser
+1. api/copilot.ts (status, ask with a 60 s timeout, the R145/R146 messages with the reference), api/types.ts,
+  client.ts's two error codes; queries.ts: useCopilotStatus, useAskCopilot, useSendChange (refetches the
+  record queries after a confirmed change, section 7.2).
+2. lib/copilot.ts: the conversation reducer (40 messages at most, a new question cancels an open card,
+  settled cards add a change_result), toApiMessages, isAllowedChange (SEC-21), linkPath and linkSegments.
+3. TopBar.tsx: the Copilot button (MessageSquare, aria-pressed, a Midnight pill while open) before Add deal.
+  App.tsx keeps the open state and the conversation above the routes; signing out unmounts it, clearing it.
+4. CopilotPanel.tsx: heading, New conversation, Close copilot, the empty panel and its three examples, question
+  bubbles, answers as text with record links, "Working on it…", Enter and Shift+Enter, the R145 and R146
+  messages, a polite live region (role log), Escape closes (listener on the panel, as jsx-a11y refuses key
+  handlers on an aside), focus to the question box, and back to the Copilot button on close.
+5. ConfirmDialog.tsx: deleteTitle() shared by the dialog and the card. ChangeCard.tsx: fields now and after
+  (figures in JetBrains Mono), Cancel and Confirm or the destructive Delete with impactText's R30 counts, the
+  browser's own isAllowedChange check, one send, Done with a link, Cancelled, or the API's error (R48 field
+  messages, R56's "This deal no longer exists" on a 404). global.css: tokens only.
+Tests: api/copilot.test.ts (3), lib/copilot.test.ts (10), CopilotPanel.test.tsx (V-F14, 10), ChangeCard.test.tsx
+  (V-F15, 9). npm test -- frontend: 37 files, 315 passed. The existing ConfirmDialog tests pass unchanged.
+Probe api/copilot (timeout): askCopilot without timeoutMs; the REL-15 test failed (settled after 10 s); restored.
+Probe lib (any path): isAllowedChange accepted any /api/ path; the refusal test failed on DELETE
+  /api/test/sign-in; restored, passed.
+Probe V-F14 (HTML): the answer rendered with dangerouslySetInnerHTML; failed with "expected <script> to be null";
+  restored, passed.
+Probe V-F15 (double send): no once-guard and Confirm enabled while sending; failed with two move requests sent;
+  restored. Probe V-F15 (send on render): the card confirmed itself on mount; five tests failed on requests sent
+  before Confirm; restored, 29 passed.
+Harness note: the first V-F14 HTML probe failed on a 1 s timeout (no link found) rather than on the script check, and the first isAllowedChange probe crashed on an undefined name, so neither counted - caught by the agent reading the failures - the test now checks for a script before the link, and both probes were redone and failed for their reasons.
+Harness note: the first double-send probe passed (the disabled button also stopped the second click) - caught by the probe - redone as the plan says, with the button left enabled.
+Harness note: a ChangeCard test resolved its pending response before fetch had been called and timed out - caught by NFR-15's 1 s limit - it now waits for the request first.
+
+2026-12-02 mvp-copilot Phase 6: end to end, the bundle check, perf, Render and STATUS
+1. e2e/copilot.ts (setScript, say, call, openCopilot, ask); fixtures.ts resets the stand-in's script before
+  each test. e2e/copilot.spec.ts (V-E17, 9 tests): the button on every section, WF-17 (AC16, the dashboard's
+  expected revenue), R135, WF-18 (Lost with today's close date, only after Confirm), WF-20 Cancel, WF-19 (the
+  delete card's R30 counts, then None on the contact), the panel kept across sections, and the 400px panel
+  beside the narrowed page at 1280px in light and dark mode (screenshots in test-results/copilot/).
+2. security.spec.ts (V-S17 in the browser): a note planted on a deal asks for a delete; the scripted model
+  obeys as far as a change card, and nothing is deleted. layout.spec.ts (V-E12): no horizontal scroll on the
+  five sections at 1024px and 1280px with the panel closed and open. keyboard.spec.ts (V-E11): open, ask,
+  Confirm, Escape on a card, follow a record link, Escape closes with focus back on the Copilot button, focus
+  visible at every stop. theme.spec.ts (V-E13): with the panel open and a card shown, Dark and Light recolor
+  the panel and card at once and keep the half-typed question.
+3. scripts/check-bundle.mjs (V-S16): also fails on the name OPENROUTER_API_KEY and on sk-or- with a key.
+4. e2e/perf/perf.spec.ts (V-P01, NFR-16): a question with six reads at 2x volume (2,000 contacts, 1,000 deals,
+  10,000 activities, the busiest timeline, a search, the dashboard), timed with the stand-in, 20 runs:
+  p50 179 ms, p95 219 ms, max 234 ms (threshold 1,000 ms). npm run test:perf: 5 passed.
+5. render.yaml: OPENROUTER_API_KEY with sync: false; ACCOUNTABLE_COPILOT_MODEL left out (DEP-8).
+6. STATUS.md: the optional key in Install, "The copilot" under Using Accountable, the three runbook rows from
+  operations.md, and the work done.
+e2e: npm test -- e2e copilot.spec security.spec layout.spec keyboard.spec theme.spec: 36 passed.
+Probe V-E17 found a real bug first: CopilotPanel's scroll effect had an expression body returning
+  scrollIntoView's result, which in Chrome can be a promise; React took it for a clean-up and threw "destroy is
+  not a function" on the next answer. Fixed with block bodies on the panel's effects; 9 passed.
+Probe V-S17 (browser): the change card confirmed itself on mount; the test failed with "SEC-21: nothing was
+  deleted, Expected 12, Received 11"; restored, passed.
+Probe V-E12: the table panel's overflow-x: auto removed; the new test failed with "Deals with the copilot
+  closed scrolls sideways by 195px" at 1024px; restored, passed. Gap: at 1280px a table squeezed by the open
+  panel slides under the fixed panel instead of scrolling the page, so the open branch catches a page that
+  scrolls, not content hidden under the panel.
+Probe V-E11: the focus return to the Copilot button on close removed; the test failed at toBeFocused on the
+  Copilot button (line 273); restored, passed.
+Probe V-E13: .change-card's background fixed at #ffffff instead of var(--raised); the test failed with
+  "raised:card Expected rgb(14, 50, 64) Received rgb(255, 255, 255)" in dark mode; restored, passed.
+Probe V-S16: a real build (vite build to a scratch folder) with a dummy sk-or- key in a constant used by
+  main.tsx; check-bundle failed with "holds an OpenRouter key" (exit 1); main.tsx restored, a clean build
+  passes. The name: OPENROUTER_API_KEY added to a built file; failed with "holds the name OPENROUTER_API_KEY".
+Probe NFR-16: list tools deduplicated rows with `if i not in unique` (quadratic on whole rows); failed with
+  "NFR-16 Expected <= 1000 Received 1035" (p50 965 ms); restored. A first dedupe by id in a list only added
+  180 ms (p95 392 ms) and passed, so it didn't count.
+Harness note: an effect with an expression body returned scrollIntoView's value, which Chrome may give as a promise, and React called it as a clean-up ("destroy is not a function") - caught by the V-E17 e2e run, not by Vitest (jsdom's scrollIntoView returns undefined) - the panel's effects now have block bodies.
+Harness note: a bare `npx prettier --write e2e/*.ts` used Prettier's default 80-column config instead of frontend/.prettierrc and rewrapped every e2e file, which the project config can't undo (it keeps split objects split) - caught by reading git diff --stat, which listed files this change never touched - those were restored from HEAD and the changed ones rebuilt from HEAD plus this change's additions; run `npm run format` (or prettier with --config frontend/.prettierrc), never bare prettier.
+Harness note: a shell heredoc writing a TypeScript regex lost its backslashes (AGENTS.md warns of this) - caught by Prettier's parse error - rewritten with the Edit tool.
+Harness note: the first V-S17 browser probe failed on the Delete button being gone, not on the data, so it didn't count - caught by reading the failure - the test now waits for the card to be open or settled and checks the data before the buttons.
+Harness note: the first V-E12 probe (min-width on the narrowed main) passed, because margins add no scrollable width - caught by the probe - redone with the table panel's own scroll removed.
+npm run check (full, foreground): all 16 checks passed. 630 backend (97.69% coverage; rules.py and services/
+  99.8% of lines), 315 frontend in 37 files, 81 e2e. The built frontend holds no secret.
+
+2026-12-02 mvp-copilot Review 1 fixes (docs/changes/mvp-copilot/review-1.md)
+0. Stop hook: check:quick failed on "Failed to spawn: pytest ... An Application Control policy has blocked this
+  file (os error 4551)", the same block the reviewer hit. scripts/run-tests.mjs now runs `uv run python -m
+  pytest`, as AGENTS.md says for blocked launchers; npm test -- backend: 630 passed. No rule changed.
+1. REV-002 (R136): record links match whole words only. lib/copilot.ts wholeWordIndex (letters and digits
+  either side end a match, Unicode), conversation.py names_in (the same with a regex). Tests: lib/copilot.test.ts
+  ("Ann" not inside "Annual" or "Ann2"), test_copilot_reads.py (Jo Park not linked inside "Jo Parkinson").
+  Probe: both back to a plain substring match; the backend test failed (['Jo Park', 'Kim Ode'] != ['Kim Ode'])
+  and the Vitest case failed (Ann linked inside "Annual"); restored, both pass.
+2. REV-003 (R140, R143): while a confirmed change is sending, "New conversation" is disabled and the reducer's
+  clear does nothing (isSending), so the card shows Done. or the error and the copilot is told. A sending card
+  still can't be cancelled, by design. Tests: ChangeCard.test.tsx (New conversation pressed during a send, then
+  Done. and the change_result in the next question), lib/copilot.test.ts (clear refused while sending).
+  Probe: the guard and the disabled state removed; the reducer test failed (expected [] to be the conversation)
+  and the card test failed at toBeDisabled; restored, 31 passed.
+3. REV-004 (R146, REL-15): the backend gives up at 55 s (QUESTION_SECONDS), the browser at 60, so a slow model
+  ends in the 502 with a reference. Test: test_copilot_config.py reads COPILOT_TIMEOUT_MS from
+  frontend/src/api/copilot.ts and checks the 5 s gap. Probe: QUESTION_SECONDS back to 60; failed with
+  "assert (60.0 * 1000) <= (60000 - 5000)"; restored, 9 passed. Spec: copilot.md R146, reliability.md REL-15,
+  api.md, nonfunctional.md NFR-16, architecture.md and journeys.md say 55 seconds in the backend.
+4. REV-001 (R94): the six light-mode comparisons failed only on the new Copilot button, inside the masked
+  .topbar-right group. As with the user menu button (mvp-multiuser), the comparison now hides .copilot-button,
+  so the group has the same box as in the approved baselines; no baseline was retaken. node scripts/run-tests.mjs
+  visual dark-mode: 8 passed at threshold 0. Probe: a copilot style leaking past the top bar (.page-title
+  letter-spacing 0); five comparisons failed with "228 pixels are different" (the dashboard has no page title);
+  restored, 8 passed.
+5. REV-005 is the known V-E12 gap (Phase 6 entry), left as it is.
+Harness note: the visual suite (R94) wasn't run during phase 6, so the top-bar change broke six light-mode comparisons unseen - caught by the independent review (REV-001) - run `node scripts/run-tests.mjs visual dark-mode` for any change to the top bar or global styles, since npm run check doesn't include it.
+Harness note: record links matched names as substrings ("Ann" in "Annual") in both the browser and the backend - caught by the independent review (REV-002) - now whole words, with a test each side.
+Harness note: New conversation could clear a card mid-send, losing its result - caught by the independent review (REV-003) - now disabled while sending, with tests.
+Harness note: the backend and browser timeouts were equal, so the browser's reference-less timeout usually won - caught by the independent review (REV-004) - backend 55 s, with a test that reads both values.
+Harness note: the 55 s change left an older test asserting 59 < timeout <= 60, a TypeScript index that may be undefined, and a reversed comparison - caught by npm run check (pytest, tsc, ruff SIM300) - the test now reads QUESTION_SECONDS, and both lines are fixed.
+npm run check (full, foreground): all 16 checks passed. 632 backend (97.69%; rules.py and services/ 99.8%),
+  317 frontend in 37 files, 81 e2e. Visual (R94): 8 passed.

@@ -23,7 +23,10 @@ import { useMemo, useSyncExternalStore } from "react";
 import { usualProbability } from "../lib/deals";
 import { toIsoDateTime } from "../lib/format";
 import { ApiError, apiRequest, getHealth } from "./client";
+import { askCopilot, getCopilotStatus } from "./copilot";
 import type {
+  ChangeRequest,
+  CopilotApiMessage,
   Me,
   Activity,
   ActivityInput,
@@ -64,6 +67,7 @@ export const keys = {
   dashboard: ["dashboard"] as const,
   health: ["health"] as const,
   me: ["me"] as const,
+  copilotStatus: ["copilot-status"] as const,
 };
 
 /** Every query that shows record data. Delete-impact is left out: it's read fresh when a dialog opens. */
@@ -325,6 +329,37 @@ export function useDeleteRecord() {
 
 export function useDeleteActivity() {
   return useSave((id: number) => deleteRecord(`/api/activities/${id}`));
+}
+
+// The copilot (section 3.14) -----------------------------------------------------------------------------
+
+/** Whether the copilot is set up (R145). Read once per visit: the key only changes with a restart. */
+export function useCopilotStatus() {
+  return useQuery({
+    queryKey: keys.copilotStatus,
+    queryFn: ({ signal }) => getCopilotStatus(signal),
+    staleTime: Infinity,
+  });
+}
+
+/** One question. Never retried, like any change (REL-15): the person sends it again. */
+export function useAskCopilot() {
+  return useMutation({ mutationFn: (messages: CopilotApiMessage[]) => askCopilot(messages) });
+}
+
+// The copilot's confirmed change (R143, ADR-030) -------------------------------------------------------
+
+/**
+ * Send the one request a confirmed change card holds, as a screen would, then refetch what the screens show
+ * (spec 7.2). Never retried (REL-5). The caller checks the request with isAllowedChange first (SEC-21).
+ */
+export function useSendChange() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: ChangeRequest) =>
+      apiRequest<unknown>(request.method, request.path, request.body === null ? {} : { body: request.body }),
+    onSuccess: () => refetchRecords(client),
+  });
 }
 
 // The pipeline's optimistic move (R63, R64, REL-8, REL-11) --------------------------------------------

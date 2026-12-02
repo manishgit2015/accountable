@@ -2,6 +2,7 @@
 // Colors, sizes and positions are read from the page as the browser computed them.
 import type { Locator, Page } from "@playwright/test";
 
+import { ask, call, openCopilot, say, setScript } from "./copilot";
 import { expect, test } from "./fixtures";
 import { PRIYA, TEST_PASSWORD } from "./signIn";
 
@@ -322,4 +323,30 @@ test("R90 changing mode keeps the scroll position", async ({ page }) => {
   await option(page, "Light").evaluate((item) => (item as HTMLElement).click());
   await expect(html(page)).not.toHaveAttribute("data-theme");
   expect(await page.evaluate(() => window.scrollY)).toBe(600);
+});
+
+test("R95 V-E13 with the copilot open, changing mode recolors the panel and its card at once and keeps the question", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const deals = (await (await request.get("/api/deals")).json()) as { id: number; stage: string }[];
+  const deal = deals.find((d) => d.stage === "negotiation");
+  await setScript(request, baseURL ?? "", [call("propose_move", { deal_id: deal?.id, stage: "won" }), say("Ready.")]);
+  await page.goto("/deals");
+  const panel = await openCopilot(page);
+  await ask(page, "Mark it Won");
+  const card = page.getByRole("region", { name: /^Change:/ });
+  await expect(card).toBeVisible();
+  const box = page.getByRole("textbox", { name: "Ask about your organizations, contacts and deals" });
+  await box.fill("Half-typed question");
+
+  await expectColors(page, LIGHT, { panel, "raised:card": card });
+  await choose(page, "Dark");
+  await expectColors(page, DARK, { panel, "raised:card": card });
+  await expect(panel).toBeVisible();
+  await expect(box).toHaveValue("Half-typed question");
+  await choose(page, "Light");
+  await expectColors(page, LIGHT, { panel, "raised:card": card });
+  await expect(box).toHaveValue("Half-typed question");
 });

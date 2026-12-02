@@ -35,13 +35,13 @@ No single place holds companies, people, deals and their history together, and n
 
 ### 1.3 Scope of the product today
 
-- **In:** a sales CRM for a small team, shared on the web. It has five sections (Dashboard, Organizations, Contacts, Deals, Pipeline), four kinds of record (organization, contact, deal, activity), each showing who added and last changed it (section 3.12), sign-in with an email and password (section 3.11), a search box in the top bar that finds any organization, contact or deal (section 3.13), and a user menu with the theme and signing out. The data is in Postgres on Supabase, and the app runs on Render as one web service (section 14). It has sample data, with reset and empty commands for a local database (R4), and a desktop layout that follows the brand, in light mode (the default), dark mode, or the device's own setting, chosen in the user menu (section 3.10).
+- **In:** a sales CRM for a small team, shared on the web. It has five sections (Dashboard, Organizations, Contacts, Deals, Pipeline), four kinds of record (organization, contact, deal, activity), each showing who added and last changed it (section 3.12), sign-in with an email and password (section 3.11), a search box in the top bar that finds any organization, contact or deal (section 3.13), a copilot that answers questions about the data in plain words and makes changes once the person confirms each one (section 3.14), and a user menu with the theme and signing out. The data is in Postgres on Supabase, and the app runs on Render as one web service (section 14). It has sample data, with reset and empty commands for a local database (R4), and a desktop layout that follows the brand, in light mode (the default), dark mode, or the device's own setting, chosen in the user menu (section 3.10).
 - **Not in the product today** (a change may add one, through its own intent):
   - roles and permissions: everyone signed in can do everything
   - a sign-up page, a password reset, or signing in with Google or a magic link
   - moving the data in a local SQLite file to Supabase
   - a phone layout
-  - AI features
+  - AI features beyond the copilot, a copilot that changes data without the person's confirm, a choice of model in the app, models from providers other than OpenRouter, or a copilot that uses data from outside Accountable or takes voice
   - email, calendar or phone integrations
   - currencies other than US dollars
   - reports beyond the dashboard
@@ -77,7 +77,8 @@ These were first set for the MVP (`docs/changes/mvp/intent.md`) and still descri
 - **AC12** The search box in the top bar finds an organization, a contact and a deal by part of its name, in any case, with the same results on SQLite and on Postgres.
 - **AC13** The theme chosen in the user menu (Light, Dark or System) is remembered, and System follows the device's setting, including when the device changes it.
 - **AC14** The built app runs on this computer the way Render runs it, as one service serving the page and the API, signed in against Supabase. Deployed, it answers at its onrender.com address.
-- **AC15** `npm run check` passes without touching Supabase or the network, with or without the Supabase settings in `.env`, and CI needs no secrets.
+- **AC15** `npm run check` passes without touching Supabase, OpenRouter or the network, with or without the Supabase and OpenRouter settings in `.env`, and CI needs no secrets.
+- **AC16** The copilot opens from the top bar on every page. Asked a question the data answers, it gives the same figures the app's pages show; asked one it doesn't, it says it doesn't know and gives no figure. It reads only through the API. Asked for a change, including a delete, it shows what it will do and changes nothing until the person confirms; confirmed, the change has the same effect as on the screens, and cancelled, nothing changes. `OPENROUTER_API_KEY` never reaches a response, a log line or the built frontend, and without `ACCOUNTABLE_COPILOT_MODEL` the model is `openrouter/free`.
 
 ### 1.5 References
 
@@ -88,9 +89,10 @@ These were first set for the MVP (`docs/changes/mvp/intent.md`) and still descri
 | `docs/mockups/1-spec-reference/` | The visual reference for the dashboard and pipeline (mockup 1) |
 | `docs/REVIEW.md` | How a change is reviewed before it merges |
 | `docs/STATUS.md` | What's done, how to run and operate the app, and what's next |
-| `docs/changes/<branch name>/` | Each change's intent and plan. `docs/changes/mvp/` is the first release, and `docs/changes/mvp-multiuser/` added sign-in, search and hosting. |
+| `docs/changes/<branch name>/` | Each change's intent and plan. `docs/changes/mvp/` is the first release, `docs/changes/mvp-multiuser/` added sign-in, search and hosting, and `docs/changes/mvp-copilot/` added the copilot. |
 | `render.yaml` | How Render builds and runs the hosted app (DEP-8) |
-| Architecture decisions | ADR-001 to ADR-026 and E-1 to E-8, in section 16.3 |
+| OpenRouter's API documentation (openrouter.ai/docs) | The chat completions API and tool calls the copilot uses (section 8) |
+| Architecture decisions | ADR-001 to ADR-032 and E-1 to E-9, in section 16.3 |
 
 ### 1.6 Markers and IDs
 
@@ -120,12 +122,13 @@ Each row runs from a product area to its requirements, the verification that pro
 | Sign-in and the user menu | R100–R109, SEC-13–SEC-18 | V-B15, V-F12, V-E14, V-S11–V-S16 | AC10 |
 | Who added and changed | R110–R115 | V-B16, V-E15 | AC11 |
 | Search | R120–R125 | V-B17, V-F13, V-E16, V-M08 | AC12 |
+| Copilot | R130–R147, SEC-19–SEC-22, REL-15, REL-16, NFR-16 | V-B20–V-B23, V-F14, V-F15, V-E17, V-S17, V-M09 | AC16 |
 | Hosting on Supabase and Render | DEP-8–DEP-11, ADR-020–ADR-026 | V-B13, V-M07, V-M08 | AC14 |
 | Tests stay local | NFR-15, section 13.2 | V-E00 (every e2e test), V-U01 | AC15 |
 | Performance | R6, NFR-1–NFR-3, NFR-13 | V-P01 | (none) |
 | Availability (internet) | R2, NFR-4 | V-E00 (every e2e test), V-M02, V-M07 | AC1, AC14 |
 | Reliability and persistence | R3, REL-1–REL-14 | V-B13, V-E10, V-M03 | AC2, AC8 |
-| Security | SEC-1–SEC-18 | V-S01–V-S16 | AC10 |
+| Security | SEC-1–SEC-22 | V-S01–V-S17 | AC10, AC16 |
 | Accessibility | NFR-7 | V-E11, V-M04 | (none) |
 | Usability | NFR-8 | V-M05 | SC1 |
 | Look and feel | NFR-9, section 3.9 | V-M04 | SC5 |

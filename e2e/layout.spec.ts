@@ -66,6 +66,22 @@ for (const width of [1024, 1280]) {
       }
     });
 
+    test(`R5 V-E12 no horizontal scroll with the copilot panel closed and open at ${width}px`, async ({ page }) => {
+      const button = page.locator(".topbar").getByRole("button", { name: "Copilot" });
+      const panel = page.getByRole("complementary", { name: "Copilot" });
+      for (const screen of SCREENS) {
+        await page.goto(screen.path);
+        await screen.ready(page);
+        await expect(button).toBeVisible();
+        await expectNoHorizontalScroll(page, `${screen.name} with the copilot closed`);
+        await button.click();
+        await expect(panel).toBeVisible();
+        await expectNoHorizontalScroll(page, `${screen.name} with the copilot open`);
+        await button.click();
+        await expect(panel).toHaveCount(0);
+      }
+    });
+
     test(`R5 no horizontal scroll on the record pages, side panels and dialogs at ${width}px`, async ({ page }) => {
       const main = page.getByRole("main");
       for (const [list, row, heading] of [

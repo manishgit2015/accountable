@@ -79,6 +79,7 @@ def test_spec74_the_api_still_answers_and_an_unknown_api_address_is_a_json_404(s
         ("PATCH", "/api/nothing-here/3", 404),
         ("DELETE", "/api", 404),
         ("POST", "/api/test/sign-in", 404),  # outside test mode, the test sign-in doesn't exist (SEC-17)
+        ("POST", "/api/test/copilot-script", 404),  # nor the copilot's script (section 13.2)
         ("PUT", "/api/organizations", 405),  # the route is there, the method isn't (spec 5.2)
         ("DELETE", "/api/dashboard", 405),
         ("POST", "/deals", 404),  # pages are only read

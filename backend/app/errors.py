@@ -36,6 +36,8 @@ MESSAGES = {
     "database_unavailable": "Accountable can't reach its database. Try again in a minute.",
     "internal": "Something went wrong. Try again, and check the terminal if it keeps happening.",
     "method_not_allowed": "That action isn't available here.",
+    "copilot_failed": "The copilot couldn't answer just now. Try again in a minute.",
+    "copilot_not_set_up": "The copilot isn't set up. Ask whoever runs Accountable to add the OpenRouter key.",
 }
 
 

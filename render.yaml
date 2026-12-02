@@ -19,6 +19,9 @@ services:
         sync: false
       - key: SUPABASE_PUBLISHABLE_KEY
         sync: false
+      # The copilot's model key (R145, SEC-19). ACCOUNTABLE_COPILOT_MODEL is left out, so openrouter/free applies.
+      - key: OPENROUTER_API_KEY
+        sync: false
       - key: ACCOUNTABLE_PUBLIC_URL
         value: https://accountable-avhz.onrender.com
       - key: TZ

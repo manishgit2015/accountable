@@ -21,6 +21,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.auth import TokenChecker, signed_in
 from app.config import APP_VERSION, BACKEND_DIR, LOCAL_BIND, ConfigError, FixedClock, Settings, load_settings
+from app.copilot.model import ChatModel, OpenRouterModel, StandInModel
 from app.db import describe_database, engine_for, upgrade_to_head
 from app.errors import UnexpectedErrorMiddleware, error_response, register_error_handlers
 from app.logging import RequestContextMiddleware, configure_logging, log
@@ -28,6 +29,8 @@ from app.people import Directory
 from app.routers import (
     activities,
     contacts,
+    copilot,
+    copilot_script_for_tests,
     dashboard,
     deals,
     health,
@@ -50,6 +53,7 @@ SIGNED_IN_ROUTERS = [
     activities.router,
     dashboard.router,
     search.router,
+    copilot.router,
 ]
 
 # The status for each service refusal (spec 5.2).
@@ -59,6 +63,15 @@ SERVICE_STATUS = {"not_found": 404, "validation_failed": 422, "stale_position": 
 async def _service_error(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, ServiceError)
     return error_response(SERVICE_STATUS.get(exc.code, 500), exc.code, fields=exc.fields)
+
+
+def copilot_model(settings: Settings) -> ChatModel | None:
+    """The copilot's model: the stand-in in test mode (section 13.2), OpenRouter with a key, or none (R145)."""
+    if settings.test_mode:
+        return StandInModel()
+    if settings.openrouter_api_key:
+        return OpenRouterModel(settings.openrouter_api_key, settings.copilot_model)
+    return None
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -72,6 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine_for(settings)
     app.state.token_checker = TokenChecker(settings)
     app.state.directory = Directory(app.state.engine, settings.clock)
+    app.state.copilot_model = copilot_model(settings)
 
     # Added innermost first, so a request passes: request ID and logging, security, errors.
     app.add_middleware(UnexpectedErrorMiddleware)
@@ -82,7 +96,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(ServiceError, _service_error)
 
     # The test sign-in exists only in test mode (SEC-17): otherwise the route is unknown, 404.
-    open_routers = [*OPEN_ROUTERS, sign_in_for_tests.router] if settings.test_mode else OPEN_ROUTERS
+    # So is the copilot's script for its stand-in model (section 13.2).
+    test_routers = [sign_in_for_tests.router, copilot_script_for_tests.router]
+    open_routers = [*OPEN_ROUTERS, *test_routers] if settings.test_mode else OPEN_ROUTERS
     for router in open_routers:
         app.include_router(router)
     for router in SIGNED_IN_ROUTERS:
@@ -124,6 +140,15 @@ def serve_frontend(app: FastAPI, dist: Path, api_routes: list[APIRoute]) -> None
             cache = "public, max-age=31536000, immutable" if wanted.parent.name == "assets" else "no-cache"
             return FileResponse(wanted, headers={"Cache-Control": cache})
         return FileResponse(index, headers={"Cache-Control": "no-cache"})
+
+
+def copilot_status(settings: Settings) -> str:
+    """Start-up's copilot line (DEP-2): whether it's ready and its model, never the key (SEC-19)."""
+    if settings.test_mode:
+        return "ready with the stand-in model (test mode)"
+    if settings.openrouter_api_key:
+        return f"ready with model {settings.copilot_model}"
+    return "not set up: OPENROUTER_API_KEY is missing"
 
 
 class StartupError(Exception):
@@ -191,6 +216,7 @@ def run() -> None:
     log.info("Accountable %s starting. Open %s", APP_VERSION, settings.web_address)
     log.info("database %s (schema %s%s)", describe_database(settings), after, ", new" if new_database else "")
     log.info("sample data loaded: %s", "yes" if seeded else "no")
+    log.info("copilot %s", copilot_status(settings))
     if settings.test_mode:
         log.warning("test mode: ACCOUNTABLE_TEST_AUTH_KEYS is set, so only a local SQLite file is used (SEC-17)")
     if isinstance(settings.clock, FixedClock):

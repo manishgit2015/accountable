@@ -29,6 +29,8 @@ export type ApiErrorCode =
   | "database_unavailable"
   | "unauthorized"
   | "internal"
+  | "copilot_failed"
+  | "copilot_not_set_up"
   | "unreachable"
   | "timeout";
 

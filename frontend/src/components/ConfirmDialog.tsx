@@ -59,6 +59,11 @@ function count(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+/** R30: the delete dialog's title, which the copilot's delete card uses too (R142). */
+export function deleteTitle(name: string): string {
+  return `Delete ${name}?`;
+}
+
 /** R30–R33: what deleting does to the linked records, worded from the server's counts. */
 export function impactText(kind: RecordKind, impact: Record<string, number>): string {
   const n = (key: string) => impact[key] ?? 0;
@@ -99,7 +104,7 @@ export function DeleteRecordDialog({ kind, record, onClose, onDeleted }: DeleteR
           onClose();
         }
       }}
-      title={record ? `Delete ${record.name}?` : ""}
+      title={record ? deleteTitle(record.name) : ""}
       description={description}
       error={error}
       busy={remove.isPending || offline}

@@ -1,7 +1,8 @@
 // V-S16 (SEC-15): the built frontend holds nothing from .env but SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY.
 // Run by `npm run check` after it builds the frontend. Fails if frontend/dist is missing or empty, or if any
 // built file holds what only a secret would bring:
-// - the names DATABASE_URL or ACCOUNTABLE_TEST_AUTH_KEYS,
+// - the names DATABASE_URL, ACCOUNTABLE_TEST_AUTH_KEYS or OPENROUTER_API_KEY,
+// - an OpenRouter key: sk-or- followed by the key itself (the copilot's key stays on the server, SEC-19),
 // - a database address with a user in it (postgresql://user:password@host),
 // - a Supabase secret key: sb_secret_ followed by the key itself. The bare prefix is allowed, because the
 //   Supabase client checks keys with it to refuse a secret key in a browser (its own safety check),
@@ -19,6 +20,8 @@ const PATTERNS = [
   ["the name ACCOUNTABLE_TEST_AUTH_KEYS", /ACCOUNTABLE_TEST_AUTH_KEYS/],
   ["a database address with a user in it", /postgres(?:ql)?:\/\/[^\s"'`/@]+@/i],
   ["a Supabase secret key", /sb_secret_[A-Za-z0-9_-]{16,}/],
+  ["the name OPENROUTER_API_KEY", /OPENROUTER_API_KEY/],
+  ["an OpenRouter key", /sk-or-[A-Za-z0-9_-]{16,}/],
 ];
 const JWT = /eyJ[A-Za-z0-9_-]{5,}\.eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]+/g;
 

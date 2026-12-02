@@ -10,6 +10,8 @@
 // The product owner also approved one more light-mode change: a focused secondary button now shows the focus
 // ring (spec 3.9; the baselines show the delete dialog's Cancel, which the dialog focuses, without it). The
 // comparison puts back the old unfocused look on that one rule; V-E11 checks the ring itself.
+// mvp-copilot (R130): the Copilot button joined the same group, before "Add deal". The comparison hides it
+// too, for the same reason; its own look is checked in e2e/copilot.spec.ts's screenshots in both modes.
 // The baselines are in docs/changes/mvp-darkmode/baseline/ (snapshotPathTemplate in playwright.config.ts).
 // Run with `node scripts/run-tests.mjs visual dark-mode`. Not part of `npm test`.
 import { fileURLToPath } from "node:url";
@@ -28,7 +30,8 @@ async function expectLightUnchanged(page: Page, name: string, fullPage = true): 
   await expect(page.locator("html")).not.toHaveAttribute("data-theme");
   await page.addStyleTag({
     content:
-      ".user-button { display: none !important; } .btn-secondary:focus-visible { box-shadow: var(--shadow) !important; }",
+      ".user-button, .copilot-button { display: none !important; } " +
+      ".btn-secondary:focus-visible { box-shadow: var(--shadow) !important; }",
   });
   // threshold 0: any change in any pixel's color fails, not only a visible one (Playwright's default is 0.2).
   await expect(page).toHaveScreenshot(baseline(name), {

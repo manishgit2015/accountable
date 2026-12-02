@@ -98,3 +98,17 @@ def test_spec52_record_endpoints_answer_400_404_409_and_422_in_the_format(client
     response = client.post(f"/api/deals/{second}/move", json={"stage": "proposal", "before_id": first})
     error = _assert_error(response, 409, "stale_position")
     assert error["message"] == "The board changed. Try again."
+
+
+def test_spec52_R146_a_model_failure_is_502_copilot_failed(app: FastAPI, client: TestClient) -> None:
+    app.state.copilot_model.set_script([{"fail": True}])
+    response = client.post("/api/copilot/messages", json={"messages": [{"role": "user", "content": "Hello"}]})
+    error = _assert_error(response, 502, "copilot_failed")
+    assert error["message"] == "The copilot couldn't answer just now. Try again in a minute."
+
+
+def test_spec52_R145_no_key_is_503_copilot_not_set_up(app: FastAPI, client: TestClient) -> None:
+    app.state.copilot_model = None
+    response = client.post("/api/copilot/messages", json={"messages": [{"role": "user", "content": "Hello"}]})
+    error = _assert_error(response, 503, "copilot_not_set_up")
+    assert error["message"] == "The copilot isn't set up. Ask whoever runs Accountable to add the OpenRouter key."

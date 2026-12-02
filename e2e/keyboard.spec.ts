@@ -2,6 +2,7 @@
 // (NFR-7, R66). No mouse is used in these tests: only Tab, Shift+Tab, Enter, Space, the arrows, Escape and typing.
 import type { Page } from "@playwright/test";
 
+import { call, say, setScript } from "./copilot";
 import { expect, test } from "./fixtures";
 
 interface Focused {
@@ -208,4 +209,67 @@ test("NFR-7 secondary buttons show the focus ring in light and dark mode", async
     await tabTo(page, /^button "Next"$/, { limit: 200 });
     await expectFocusVisible(page);
   }
+});
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+test("NFR-7 R130 R140 the copilot opens, asks, confirms, cancels and follows a link with the keyboard only", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const deals = (await (await request.get("/api/deals")).json()) as { id: number; name: string; stage: string }[];
+  const [first, second] = deals.filter((d) => d.stage === "negotiation");
+  if (!first || !second) throw new Error("The sample data needs two deals in Negotiation");
+  await setScript(request, baseURL ?? "", [
+    call("propose_move", { deal_id: first.id, stage: "lost" }),
+    say(`${first.name} is ready to move.`),
+    call("propose_move", { deal_id: second.id, stage: "lost" }),
+    say("The next one is ready too."),
+  ]);
+  await page.goto("/pipeline");
+  await expect(page.getByRole("heading", { level: 1, name: "Pipeline" })).toBeVisible();
+  const box = page.getByRole("textbox", { name: "Ask about your organizations, contacts and deals" });
+  const cards = page.getByRole("region", { name: /^Change:/ });
+
+  // Open from the top bar: focus lands in the question box.
+  await tabTo(page, /^button "Copilot"$/);
+  await page.keyboard.press("Enter");
+  await expect(box).toBeFocused();
+  await expectFocusVisible(page);
+  await page.keyboard.type(`Mark ${first.name} as Lost`);
+  await page.keyboard.press("Enter");
+
+  // The card comes before the question box, so Shift+Tab reaches its buttons.
+  await expect(cards.first().getByRole("button", { name: "Confirm" })).toBeVisible();
+  await expect(box).toBeEnabled();
+  await box.focus();
+  await tabTo(page, /^button "Confirm"$/, { back: true, limit: 8 });
+  await page.keyboard.press("Enter");
+  await expect(cards.first().getByText("Done.")).toBeVisible();
+
+  // The next card is cancelled with Escape, and the panel stays open.
+  await box.focus();
+  await page.keyboard.type("And the other one");
+  await page.keyboard.press("Enter");
+  await expect(cards.nth(1).getByRole("button", { name: "Cancel" })).toBeVisible();
+  await expect(box).toBeEnabled();
+  await box.focus();
+  await tabTo(page, /^button "Cancel"$/, { back: true, limit: 8 });
+  await page.keyboard.press("Escape");
+  await expect(cards.nth(1).getByText("Cancelled. Nothing was changed.")).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Copilot" })).toBeVisible();
+
+  // A record link in the conversation is followed with Enter.
+  await box.focus();
+  await tabTo(page, new RegExp(`^a "${escapeRegExp(first.name)}"$`), { back: true, limit: 16 });
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(first.name);
+
+  // Escape in the panel closes it, and focus goes back to the Copilot button.
+  await box.focus();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("complementary", { name: "Copilot" })).toHaveCount(0);
+  await expect(page.locator(".topbar").getByRole("button", { name: "Copilot" })).toBeFocused();
+  await expectFocusVisible(page);
 });

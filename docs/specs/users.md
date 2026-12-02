@@ -22,4 +22,4 @@ Part of the Accountable spec: [`docs/spec.md`](../spec.md) has the summary and t
 - **R112 Shown in timelines:** each activity in a timeline shows who added it, after the date and time: "12 Nov 2026, 14:30 · Priya Shah". Stage changes don't record a person.
 - **R113 Sample data:** records loaded as sample data have no person recorded, and show "Added by Sample data" (confirmed by the engineer with the plan, 27 Nov 2026). A sample record changed later shows the person who changed it as "Last changed by".
 - **R114 People who leave:** a person removed from Supabase still shows by the name or email they last signed in with. Their records stay.
-- **R115 Everyone can do everything:** every signed-in person can see, add, change and delete every record. There are no roles or permissions (section 1.3).
+- **R115 Everyone can do everything:** every signed-in person can see, add, change and delete every record. There are no roles or permissions (section 1.3). The copilot can do the same, as the person using it and only once they confirm each change (R139, R140).

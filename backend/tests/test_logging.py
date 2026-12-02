@@ -93,3 +93,30 @@ def test_SEC8_VS07_record_endpoints_never_log_bodies_ids_or_values(client: TestC
     assert "method=POST path=/api/contacts status=422" in text
     assert "method=DELETE path=/api/contacts/{contact_id} status=204" in text
     assert "path=/api/organizations/{organization_id}/timeline status=200" in text
+
+
+def test_SEC22_one_copilot_line_per_question_with_calls_model_time_and_change_and_no_content(
+    app: FastAPI, client: TestClient, settings: Settings
+) -> None:
+    """The question, the reply, the tool results and the record names never reach the log (SEC-22, SEC-8)."""
+    org = client.post("/api/organizations", json={"name": "Zanzibar Unique Org"}).json()
+    app.state.copilot_model.set_script(
+        [
+            {"call": "list_organizations", "arguments": {"name": "zanzibar"}},
+            {"call": "propose_delete", "arguments": {"kind": "organization", "id": org["id"]}},
+            {"say": "Zanzibar Unique Org can be deleted, once you confirm."},
+        ]
+    )
+    question = "Please delete the Quixotic organization"
+    response = client.post("/api/copilot/messages", json={"messages": [{"role": "user", "content": question}]})
+    assert response.status_code == 200, response.text
+    request_id = response.headers["X-Request-ID"]
+    text = _log_text(settings)
+    lines = [line for line in text.splitlines() if f"copilot id={request_id}" in line]
+    assert len(lines) == 1
+    assert re.search(r"copilot id=\w+ api_calls=3 model_ms=\d+ change_proposed=yes outcome=answered$", lines[0])
+    for value in (question, "Quixotic", "Zanzibar", "can be deleted", "contacts_kept"):
+        assert value not in text
+    # Each in-process call is its own request line, by template (SEC-22, OBS-1).
+    assert "method=GET path=/api/organizations/{organization_id}/delete-impact status=200" in text
+    assert "method=POST path=/api/copilot/messages status=200" in text

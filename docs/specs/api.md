@@ -1,6 +1,6 @@
 # Spec: API and interface contracts
 
-Part of the Accountable spec: [`docs/spec.md`](../spec.md) has the summary and the index of every area file. Conventions, errors, resources, the move endpoint, the dashboard and health endpoints, and the command-line interface. Section numbers and IDs are the same as in the whole spec, so a reference such as "section 3.9" or "R21" means the same thing in every file.
+Part of the Accountable spec: [`docs/spec.md`](../spec.md) has the summary and the index of every area file. Conventions, errors, resources, the move endpoint, the dashboard and health endpoints, the command-line interface, and the copilot endpoints. Section numbers and IDs are the same as in the whole spec, so a reference such as "section 3.9" or "R21" means the same thing in every file.
 
 ## 5. API and interface contracts
 
@@ -38,6 +38,8 @@ Every error has the same body:
 | 503 | `busy` | The database stayed locked past the timeout (REL-6) |
 | 503 | `database_unavailable` | The database can't be reached, for example Supabase is down or the network is (REL-13) |
 | 500 | `internal` | Anything unexpected. The message is generic, and details go only to the log. |
+| 502 | `copilot_failed` | The copilot's model couldn't answer (section 5.7, R146) |
+| 503 | `copilot_not_set_up` | The copilot has no OpenRouter key (section 5.7, R145) |
 
 ### 5.3 Resources
 
@@ -131,3 +133,58 @@ Rules for creating and changing records:
 | Either, when `DATABASE_URL` is set | Refuses before asking: "npm run seed only works on a local database. It won't change the team's data on Supabase." (or `clear`). Changes nothing (R4). | 2 |
 
 Both print what they did, for example "Sample data loaded: 12 organizations, 40 contacts, 45 deals, 150 activities."
+
+### 5.7 Copilot
+
+The copilot's backend keeps no conversation: the browser sends the whole conversation with each question (R132, ADR-031).
+
+`GET /api/copilot/status` returns `{ "ready": true }`, or `false` when `OPENROUTER_API_KEY` isn't set (R145). It never says which model is set or anything about the key.
+
+`POST /api/copilot/messages` takes the conversation, oldest first:
+
+```json
+{ "messages": [
+  { "role": "user", "content": "Mark the Acme fleet deal as Lost" },
+  { "role": "assistant", "content": "…" },
+  { "role": "change_result", "status": "done", "summary": "Move Acme fleet from Negotiation to Lost.", "error_code": null }
+] }
+```
+
+- `role` is `user`, `assistant` or `change_result`. A `user` message is 1 to 2,000 characters after trimming, an `assistant` message up to 8,000, and a conversation up to 40 messages; the browser drops the oldest beyond that. The last message is the new question or a `change_result`. Anything else gets 422.
+- A `change_result` tells the copilot what happened to its last change card: `status` is `done`, `cancelled` or `failed`, with the API's error `code` when it failed (R143).
+
+It answers 200 with:
+
+```json
+{
+  "reply": "The Acme fleet deal is in Negotiation at $48,000. I can move it to Lost.",
+  "links": [ { "kind": "deal", "id": 7, "name": "Acme fleet" } ],
+  "proposed_change": {
+    "kind": "move",
+    "summary": "Move Acme fleet from Negotiation to Lost.",
+    "record": { "kind": "deal", "id": 7, "name": "Acme fleet" },
+    "fields": [
+      { "label": "Stage", "before": "Negotiation", "after": "Lost" },
+      { "label": "Probability", "before": "70%", "after": "0%" },
+      { "label": "Close date", "before": "15 Dec 2026", "after": "2 Dec 2026" }
+    ],
+    "delete_impact": null,
+    "request": { "method": "POST", "path": "/api/deals/7/move", "body": { "stage": "lost", "before_id": null, "after_id": 31 } }
+  }
+}
+```
+
+- `links` are the records the reply names, for R136's links.
+- `proposed_change` is null when the reply changes nothing. Otherwise `kind` is `create`, `update`, `move` or `delete`, `record` is null for a create, `fields` gives each changed field's value now and after as the screens would show it (`before` is null for a create), and `delete_impact` is the delete impact counts (section 5.3) for a delete, else null. The `before` values, the record's name and the counts come from the API, not from the model.
+- `request` is the one API request the browser sends if the person confirms (R143). Its method and path are one of the changing endpoints of sections 5.3 and 5.4, with an existing record's ID; anything else is never returned (SEC-21), and the browser checks it again before sending.
+- Sending the same conversation twice is safe: it changes nothing, and may word the reply differently.
+
+Errors, in the format of section 5.2:
+
+| Status | `code` | When |
+|---|---|---|
+| 422 | `validation_failed` | The conversation breaks the rules above |
+| 502 | `copilot_failed` | OpenRouter couldn't be reached, refused the request, was rate limited, returned something unusable, or took over 55 seconds (R146, REL-15) |
+| 503 | `copilot_not_set_up` | `OPENROUTER_API_KEY` isn't set (R145) |
+
+`POST /api/test/copilot-script` exists only in test mode (SEC-17), like the test sign-in, and answers 404 otherwise. It takes the stand-in model's script for the next questions, a list of replies and tool calls, and returns 204 (section 13.2).

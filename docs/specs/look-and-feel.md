@@ -8,11 +8,12 @@ The look follows the brand guidelines and mockup 1, as detailed below. These rul
 
 #### Layout
 
-- A floating top bar: a white rounded panel 16px below the top of the window, spanning the content width. It holds the Accountable wordmark (a Midnight square mark with a Sea Green "A"), the tabs Dashboard, Pipeline, Deals, Contacts and Organizations, and on the right the search box (R120), "Add deal", then the user menu button (R106). The active tab is a Midnight pill with white text, and the others are in Muted ink. There's no line under the bar.
+- A floating top bar: a white rounded panel 16px below the top of the window, spanning the content width. It holds the Accountable wordmark (a Midnight square mark with a Sea Green "A"), the tabs Dashboard, Pipeline, Deals, Contacts and Organizations, and on the right the search box (R120), the "Copilot" button (R130), "Add deal", then the user menu button (R106). The active tab is a Midnight pill with white text, and the others are in Muted ink. There's no line under the bar.
 - The only sign of who's signed in is their initials on the user menu button (R106). There are no photos or avatars.
 - The content area has the page background `#F0F4F5`, a maximum width of 1440px and a 32px gutter. Each page has a title (Instrument Sans 28px, semibold).
 - Content sits in white panels with 12px corners, no outline and a soft shadow (`0 1px 2px rgba(7,59,76,.06), 0 4px 16px rgba(7,59,76,.04)`). There are no single-edge borders and no rule along the top of the page.
 - Forms open in a right-hand side panel 480px wide. Delete confirmations open in a centered dialog.
+- The copilot panel (R131) is on the right, beside the page rather than over it: at 1280px and wider the content area narrows to make room, and below 1280px it floats over the right of the page, which stays usable to its left. A form's side panel, or a dialog, opens above it.
 
 #### Typography
 
@@ -28,6 +29,9 @@ The look follows the brand guidelines and mockup 1, as detailed below. These rul
 | Empty-state line | Instrument Serif | 20px italic |
 | Initials on the user menu button | Instrument Sans | 13px / 600, white on Midnight |
 | Sign-in tagline | Instrument Serif | 20px italic, Muted ink |
+| Copilot questions and answers | Instrument Sans | 14px / 400 |
+| Copilot's empty-panel line (R133) | Instrument Serif | 20px italic |
+| Figures in a change card (money, percentages, dates) | JetBrains Mono | 13px / 500, tabular figures |
 
 Fonts are bundled from `@fontsource/instrument-sans`, `@fontsource/instrument-serif` and `@fontsource/jetbrains-mono`.
 
@@ -86,6 +90,9 @@ All colors are CSS custom properties in one tokens file (`frontend/src/styles/to
 - **Badges:** pill shaped, 12px/600. New, Proposal, Negotiation, Won, Lead and Customer badges are filled with their stage or status color, with Midnight text. Qualified (stage and status) badges are filled with `--cerulean-strong`, and Late and Lost badges with `--raspberry-strong`, both with white text (ADR-017).
 - **User menu:** a 36px round button at the end of the top bar, filled Midnight (`--midnight`) with the initials in white (`--on-fill`) in both modes, showing the focus ring when focused. Its menu opens below it, lined up with its right edge: 260px wide on the raised surface (`--raised`, `--shadow-lift`, 12px corners). It holds the name (14px/600, `--ink`) and email (12px/500, Muted ink), a divider in `--tint`, the label "Theme" over a segmented control (Light, Dark, System; the selected one a Midnight pill with white text, like the contact status filter), another divider, and "Sign out" as a menu item (R106, R90).
 - **Search box:** 240px wide (180px below 1280px), 36px high, on `--panel` with a `--line` outline and 8px corners, a 16px search icon (lucide-react, already a dependency) and the placeholder in Muted ink. Results open below it in a 420px panel on the raised surface: group headings in 12px/500 Muted ink, rows 40px high, the highlighted row in the page color (`--page`), and stage badges as elsewhere (R122).
+- **Copilot button:** a secondary button in the top bar, 36px high, with a 16px lucide-react `MessageSquare` icon and the label "Copilot". While the panel is open it's a Midnight pill with white text, like the active tab, and it's marked as pressed for screen readers (`aria-pressed`).
+- **Copilot panel:** 400px wide, from 16px below the top bar to 16px above the bottom of the window, 16px from the right edge, on `--panel` with 12px corners, no outline and `--shadow-lift`. At the top, the heading "Copilot" (16px/600), then "New conversation" as a secondary button and a close button (a 16px X icon, accessible name "Close copilot"). The conversation scrolls between the heading and the question box, and keeps the newest message in view. A question is a Midnight (`--midnight`) bubble with white text (`--on-fill`), 12px corners, on the right; an answer is plain `--ink` text on the left, with links in `--cerulean-text`. "Working on it…" is 12px/500 Muted ink. The question box at the bottom is a form field (`--line` outline, 8px corners) that grows to 5 lines, with a primary "Ask" button. The empty panel (R133) shows its line in Instrument Serif and the example questions as secondary buttons.
+- **Change card:** in the conversation, on `--raised` with `--shadow` and 10px corners, 16px padding. The summary in 14px/600 `--ink`, then each field as a row: its label in 12px/500 `--ink`, and the value now, an arrow and the value after, with figures in JetBrains Mono. Then "Cancel" (secondary) and "Confirm" (primary), or "Cancel" and the destructive "Delete" for a delete (R142). Once settled, the buttons give way to "Done." in `--sea-green-text` with the record's link, "Cancelled. Nothing was changed." in `--ink`, or the error in `--raspberry-text`.
 - **Tables:** header row in 12px/500 Muted ink, rows 48px high, a row hover in the page color (`--page`), and numbers right-aligned in JetBrains Mono.
 - **Pipeline cards:** white, 10px corners and 12px padding. A 30px rounded square with the organization's initials sits beside the name (14px/600) and "organization · contact" in Muted ink. Below them come the value and the date or Late badge, then a 5px probability meter in the stage color with the percentage. "Add deal" is a dashed outline button at the top of each open column. A dragged card lifts with a larger shadow, and the drop gap is a dashed placeholder in the line color (`--line`, Sea Mist in light mode).
 - **Closed rows:** white and 10px corners. Each is one line: the name (shortened with an ellipsis) and organization on the left, the short value and date on the right.
@@ -111,7 +118,7 @@ Charts have no borders, their text is Instrument Sans 12px, and their tooltips s
 Dark mode is the same layout, type, spacing and components as light mode, with the dark token values above. Following the brand:
 
 - The page is `#04232E` and panels and cards are black (`#000000`), rounded with no outline. That includes the top bar, tables, pipeline cards, closed rows, form fields, and messages such as the board's error message. The "Can't reach Accountable" banner keeps its Raspberry fill.
-- What floats above panels (row menus, side panels, the delete dialog, chart tooltips and a lifted pipeline card) is on `--raised` (`#0E3240`), so it keeps its edge against black. Form fields inside them stay black, with their `--line` outline.
+- What floats above panels (row menus, side panels, the delete dialog, chart tooltips, a lifted pipeline card and the copilot's change cards) is on `--raised` (`#0E3240`), so it keeps its edge against black. The copilot panel itself is a black panel, and its question bubbles stay Midnight with white text. Form fields inside them stay black, with their `--line` outline.
 - Main text is Sea Mist, and Sea Green, Marigold, Coral, Cerulean and Raspberry text use their lighter dark-mode `-text` values.
 - The hero panel stays Midnight (`--midnight`), with the same white figures, Sea Mist labels, Sea Green line and `#0F4C60` gridlines as in light mode.
 - The active tab and the selected segmented buttons (the contact status filter and the theme choice) stay Midnight pills with white text, the user menu button stays Midnight with white initials, and the wordmark keeps its Midnight square and Sea Green "A".
@@ -125,7 +132,7 @@ Dark mode is the same layout, type, spacing and components as light mode, with t
 - **R92 Remembered:** the choice is saved in the browser's `localStorage` under `accountable.theme`, as `light`, `dark` or `system`, and the mode in use is applied as `data-theme="dark"` on the `<html>` element (no attribute means light). It's applied before the page first paints, System included, so a reload in dark mode never flashes light. It's kept after a reload, a restart of the app, a restart of the browser and signing out. It's per browser, not per person: another browser, or a private window, starts in light mode, and someone else signing in on the same browser keeps it (ADR-018). Nothing about the mode is sent to the backend or stored in the database.
 - **R93 Storage not available:** if `localStorage` can't be read or written (for example, it's blocked), the app starts in light mode, the theme choice still changes the mode for the rest of the visit, and nothing is written to the console.
 - **R94 Light mode unchanged:** in light mode every screen looks exactly as it did before dark mode was added, apart from the top bar, which now has the search box and the user menu button where the dark mode button was, and two fixes the product owner approved on 26 Nov 2026: a focused secondary button now shows the focus ring, and chart tooltip items are in Midnight ink instead of their series' Sea Green or Sea Mist (1.9:1 and 1.5:1 on white before).
-- **R95 Everything follows the mode:** every page, panel, table, form, side panel, dialog, menu, chart, tooltip, empty state, banner and error message uses the current mode's tokens. Changing mode changes them all at once.
+- **R95 Everything follows the mode:** every page, panel, table, form, side panel, dialog, menu, chart, tooltip, empty state, banner, error message, and the copilot panel and its change cards, uses the current mode's tokens. Changing mode changes them all at once.
 - **R96 System:** with System chosen, the mode follows the device's light or dark setting (`prefers-color-scheme`). When the device changes it, the app follows at once, with no reload, keeping the page, its scroll position and what's typed. When the browser doesn't say, System means light.
 
 #### Writing
@@ -134,3 +141,4 @@ Dark mode is the same layout, type, spacing and components as light mode, with t
 - Money always shows its currency: `$12,500` in tables and cards, and `$1.2M` for large figures. Column headings say "Value (USD)".
 - Dates appear as `12 Nov 2026` in tables and `12 Nov 2026, 14:30` in timelines, with "Today" and "Yesterday" for recent ones.
 - Errors say what happened and what to do, for example "Couldn't save the deal. Check the app is still running and try again."
+- The copilot's answers follow the same rules: plain business English, short, no exclamation marks, money with its currency and dates as above. It doesn't claim feelings or flatter, and doesn't wrap an answer in filler ("Great question").

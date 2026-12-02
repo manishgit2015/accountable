@@ -184,3 +184,48 @@ export interface Me {
   email: string;
   initials: string;
 }
+
+// Copilot (spec 5.7) ---------------------------------------------------------------------------------
+
+export interface CopilotStatus {
+  ready: boolean;
+}
+
+export interface RecordLink {
+  kind: RecordKind | "activity";
+  id: number;
+  name: string;
+}
+
+export interface ChangeField {
+  label: string;
+  before: string | null;
+  after: string | null;
+}
+
+/** The one request the browser sends when the person confirms a change card (R143). */
+export interface ChangeRequest {
+  method: "POST" | "PATCH" | "DELETE";
+  path: string;
+  body: Record<string, unknown> | null;
+}
+
+export interface ProposedChange {
+  kind: "create" | "update" | "move" | "delete";
+  summary: string;
+  record: RecordLink | null;
+  fields: ChangeField[];
+  /** camelCased by client.ts, as impactText expects. */
+  deleteImpact: Record<string, number> | null;
+  request: ChangeRequest;
+}
+
+export interface CopilotReply {
+  reply: string;
+  links: RecordLink[];
+  proposedChange: ProposedChange | null;
+}
+
+export type CopilotApiMessage =
+  | { role: "user" | "assistant"; content: string }
+  | { role: "change_result"; status: "done" | "cancelled" | "failed"; summary: string; errorCode: string | null };

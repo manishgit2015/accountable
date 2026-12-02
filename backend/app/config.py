@@ -33,6 +33,8 @@ TEST_MODE_VAR = "ACCOUNTABLE_TEST_AUTH_KEYS"
 # The issuer of test tokens (SEC-17). Real tokens come from SUPABASE_URL/auth/v1 (SEC-13).
 TEST_ISSUER = "accountable-test/auth/v1"
 POSTGRES_SCHEMES = ("postgresql://", "postgres://")
+# The copilot's model when ACCOUNTABLE_COPILOT_MODEL isn't set: OpenRouter's router across its free models (R147).
+DEFAULT_COPILOT_MODEL = "openrouter/free"
 
 DEFAULT_API_PORT = 8000
 DEFAULT_WEB_PORT = 5173
@@ -116,6 +118,9 @@ class Settings:
     # On Render (RENDER is set by Render only): listen on 0.0.0.0 on PORT, and accept the service's own address.
     on_render: bool = False
     public_url: str | None = None
+    # The copilot (section 3.14). The key is a secret (SEC-19): kept out of repr, so it can't reach a log.
+    openrouter_api_key: str | None = field(default=None, repr=False)
+    copilot_model: str = DEFAULT_COPILOT_MODEL
 
     def require_real_use(self) -> None:
         """A start for real use needs Supabase's database and sign-in: no fallback (ADR-027, REL-9)."""
@@ -240,7 +245,7 @@ def _test_auth_keys(env: dict[str, str], test_mode: bool) -> dict | None:
 
 
 def _optional(env: dict[str, str], name: str, test_mode: bool) -> str | None:
-    """A Supabase setting, ignored in test mode, which never uses Supabase (spec 13.2)."""
+    """A Supabase or copilot setting, ignored in test mode, which never uses Supabase or OpenRouter (spec 13.2)."""
     return None if test_mode else (env.get(name, "").strip() or None)
 
 
@@ -287,4 +292,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         test_auth_keys=_test_auth_keys(env, test_mode),
         on_render=on_render,
         public_url=_public_url(env, on_render),
+        # In test mode the stand-in model answers instead, so the key and the model are ignored (section 13.2).
+        openrouter_api_key=_optional(env, "OPENROUTER_API_KEY", test_mode),
+        copilot_model=_optional(env, "ACCOUNTABLE_COPILOT_MODEL", test_mode) or DEFAULT_COPILOT_MODEL,
     )

@@ -325,6 +325,46 @@ test("NFR-2 V-P01 the API answers lists within 300 ms and other calls within 100
   expect(failures, "NFR-2 thresholds").toEqual([]);
 });
 
+test("NFR-16 V-P01 the copilot's own work takes under 1 second a question, with the stand-in model (p95 of 20)", async ({
+  request,
+}) => {
+  const headers = { Origin: ORIGIN, Authorization: `Bearer ${token}` };
+  const orgs: { id: number; contact_count: number }[] = await (
+    await request.get(`${API}/api/organizations`, { headers })
+  ).json();
+  const busiest = [...orgs].sort((a, b) => b.contact_count - a.contact_count)[0];
+  // A question that reads widely: the biggest lists (cut to 50 with the full count), the busiest timeline, a
+  // search and the dashboard, then an answer. The stand-in answers at once, so the time is the copilot's own:
+  // its API reads, the tool results and the reply (NFR-16).
+  const steps = [
+    { call: "list_contacts", arguments: {} },
+    { call: "list_deals", arguments: { open: true } },
+    { call: "list_activities", arguments: {} },
+    { call: "get_timeline", arguments: { kind: "organization", id: busiest.id } },
+    { call: "search", arguments: { q: "an" } },
+    { call: "get_dashboard", arguments: {} },
+    { say: "Expected revenue is {{summary.expected_revenue|money}}." },
+  ];
+  const ask = async () => {
+    const scripted = await request.post(`${API}/api/test/copilot-script`, { headers, data: { steps } });
+    expect(scripted.status()).toBe(204);
+    const start = performance.now();
+    const response = await request.post(`${API}/api/copilot/messages`, {
+      headers,
+      data: { messages: [{ role: "user", content: "How is the pipeline doing?" }] },
+    });
+    const ms = performance.now() - start;
+    expect(response.status()).toBe(200);
+    expect(((await response.json()) as { reply: string }).reply).toMatch(/^Expected revenue is \$/);
+    return ms;
+  };
+  await ask(); // warm-up, not counted
+  const times: number[] = [];
+  for (let run = 0; run < RUNS; run += 1) times.push(await ask());
+  const row = record("NFR-16 copilot question, 6 reads, stand-in model", 1000, times);
+  expect(row.p95, "NFR-16").toBeLessThanOrEqual(1000);
+});
+
 /** The table's "Showing … of N" line, read in the browser. */
 const SUMMARY = `(() => (document.querySelector("main .table-footer .label[aria-live]")?.textContent ?? ""))()`;
 

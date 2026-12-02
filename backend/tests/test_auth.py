@@ -381,5 +381,8 @@ def test_SEC17_without_test_mode_the_test_sign_in_doesnt_exist(real_settings: Se
         with TestClient(app, base_url=API_BASE, headers={"Origin": APP_ORIGIN}) as client:
             response = client.post("/api/test/sign-in", json={"email": "priya@test.example", "password": "test"})
             assert response.status_code == 404
+            # Nor does the copilot's script for its stand-in model, and there's no stand-in (section 13.2).
+            assert client.post("/api/test/copilot-script", json={"steps": []}).status_code == 404
+            assert app.state.copilot_model is None
     finally:
         app.state.engine.dispose()
